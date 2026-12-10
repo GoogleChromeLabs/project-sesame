@@ -857,12 +857,15 @@ router.post(
         return;
       }
 
-      // Decode ArrayBuffers and construct a credential.
-      const credential = {
+      // Decode ArrayBuffers and construct a credential. Default missing
+      // counters to 0 for stored credentials without `counter`, as
+      // `@simplewebauthn/server` >=14.2.0 rejects non-numeric counters.
+      const credential: WebAuthnCredential = {
         id: cred.id,
         publicKey: isoBase64URL.toBuffer(cred.credentialPublicKey),
+        counter: cred.counter ?? 0,
         transports: cred.transports,
-      } as WebAuthnCredential;
+      };
 
       // Use SimpleWebAuthn's handy function to verify the authentication request.
       let verification: VerifiedAuthenticationResponse;
