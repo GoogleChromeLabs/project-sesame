@@ -70,7 +70,8 @@ jobs:
       - name: Run Gemini code review
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: gemini-flash-latest
+          GEMINI_MODEL: gemini-4-hydrogen
+          GEMINI_FALLBACK_MODEL: gemini-flash-latest
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
@@ -103,7 +104,8 @@ jobs:
           if not pr_number.isdigit():
               print(f"Invalid PR number: {pr_number!r}", file=sys.stderr, flush=True)
               sys.exit(1)
-          model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest").strip()
+          model = os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
+          fallback_model = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-flash-latest").strip()
           trigger_comment_id = os.environ.get("TRIGGER_COMMENT_ID", "").strip()
           trigger_comment_body = os.environ.get("TRIGGER_COMMENT_BODY", "")
 
@@ -186,46 +188,11 @@ jobs:
           }
           payload_data = json.dumps(payload).encode("utf-8")
 
-          # Dynamically discover available stable gemini-*-flash models sorted newest-first
-          discovered_models = []
-          try:
-              list_req = urllib.request.Request(
-                  "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
-                  headers={"x-goog-api-key": api_key},
-              )
-              with urllib.request.urlopen(list_req, timeout=30) as list_res:
-                  models_data = json.loads(list_res.read().decode("utf-8"))
-                  for m in models_data.get("models", []):
-                      name = m.get("name", "")
-                      methods = m.get("supportedGenerationMethods", [])
-                      if "generateContent" not in methods:
-                          continue
-                      match = re.match(r"^models/(gemini-(\d+)(?:\.(\d+))?-flash)$", name)
-                      if match:
-                          model_id = match.group(1)
-                          major = int(match.group(2))
-                          minor = int(match.group(3) or 0)
-                          discovered_models.append(((major, minor), model_id))
-              discovered_models.sort(key=lambda x: x[0], reverse=True)
-          except Exception as e:
-              print(f"Warning: ListModels discovery failed ({e}); using static fallbacks.", file=sys.stderr)
-
-          # Cap candidates so worst-case sequential timeouts (4 * 240s = 16m)
-          # stay comfortably inside the 20-minute job timeout.
-          max_candidate_models = 4
-          candidate_models = [m_id for _, m_id in discovered_models]
-          for fallback in (
-              "gemini-3.8-flash",
-              "gemini-3.7-flash",
-              "gemini-3.6-flash",
-              "gemini-3.5-flash",
-              model,
-          ):
-              if fallback and fallback not in candidate_models:
-                  candidate_models.append(fallback)
-          candidate_models = candidate_models[:max_candidate_models]
+          candidate_models = [model]
+          if fallback_model and fallback_model not in candidate_models:
+              candidate_models.append(fallback_model)
           print(
-              f"Candidate Gemini Flash models (newest first, max {max_candidate_models}): {candidate_models}",
+              f"Candidate Gemini models: {candidate_models}",
               flush=True,
           )
 

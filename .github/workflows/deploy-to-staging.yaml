@@ -12,13 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-name: Deploy to Google App Engine
+name: Deploy to Staging & IdP (App Engine)
 
 # This section defines when the workflow will be triggered.
 on:
   push:
     branches:
-      # Trigger the workflow on pushes to the 'dev' branch.
+      # Trigger the workflow on pushes to the 'staging' branch.
       - staging
   workflow_dispatch:
 
