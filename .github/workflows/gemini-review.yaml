@@ -71,7 +71,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-4-hydrogen
-          GEMINI_FALLBACK_MODEL: gemini-flash-latest
+          GEMINI_FALLBACK_MODELS: gemini-3.8-flash,gemini-flash-latest
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
@@ -105,7 +105,9 @@ jobs:
               print(f"Invalid PR number: {pr_number!r}", file=sys.stderr, flush=True)
               sys.exit(1)
           model = os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
-          fallback_model = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-flash-latest").strip()
+          fallback_models_raw = os.environ.get(
+              "GEMINI_FALLBACK_MODELS", "gemini-3.8-flash,gemini-flash-latest"
+          )
           trigger_comment_id = os.environ.get("TRIGGER_COMMENT_ID", "").strip()
           trigger_comment_body = os.environ.get("TRIGGER_COMMENT_BODY", "")
 
@@ -184,13 +186,20 @@ jobs:
                           {"text": f"{prompt}\n\n```diff\n{diff_text}\n```{truncated_note}"}
                       ]
                   }
-              ]
+              ],
+              "generationConfig": {
+                  "thinkingConfig": {
+                      "thinkingLevel": "MEDIUM"
+                  }
+              },
           }
           payload_data = json.dumps(payload).encode("utf-8")
 
           candidate_models = [model]
-          if fallback_model and fallback_model not in candidate_models:
-              candidate_models.append(fallback_model)
+          for fb in fallback_models_raw.split(","):
+              fb = fb.strip()
+              if fb and fb not in candidate_models:
+                  candidate_models.append(fb)
           print(
               f"Candidate Gemini models: {candidate_models}",
               flush=True,
