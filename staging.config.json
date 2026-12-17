@@ -43,7 +43,11 @@
       "origin": "https://accounts.google.com",
       "configURL": "https://accounts.google.com/gsi/fedcm.json",
       "clientId": "493201854729-bposa1duevdn4nspp28cmn6anucu60pf.apps.googleusercontent.com",
-      "secret": "*****"
+      "secret": "*****",
+      "params": {
+        "response_type": "id_token",
+        "scope": "openid email profile"
+      }
     }
   ],
   "analytics_id": "G-V64M3LXRDX"

@@ -153,8 +153,32 @@ describe('Federation Middleware', () => {
       expect(data.idps).toHaveLength(1);
       expect(data.idps[0].origin).toBe(demoIdp.origin);
       expect(data.idps[0].secret).toBe('');
+      expect(data.idps[0].params).toBeUndefined();
       // Verify static store secret was not mutated
       expect(IdentityProviders.idps[0].secret).toBe('demo-idp-shared-secret');
+    });
+
+    it('includes required OAuth FedCM params for Google IdP', async () => {
+      const res = await fetch(`http://127.0.0.1:${port}/federation/options`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({urls: [demoIdp.origin, googleIdp.origin]}),
+      });
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.idps).toHaveLength(2);
+      expect(data.idps[0].params).toBeUndefined();
+      expect(data.idps[1].origin).toBe(googleIdp.origin);
+      expect(data.idps[1].secret).toBe('');
+      expect(data.idps[1].params).toEqual({
+        response_type: 'id_token',
+        scope: 'openid email profile',
+        ss_domain: 'http://localhost:8080',
+      });
     });
   });
 
@@ -321,6 +345,92 @@ describe('Federation Middleware', () => {
       expect(user.username).toBe(email);
       expect(mockSession.challenge).toBeUndefined();
       expect(res.headers.get('set-login')).toBe('logged-in');
+    });
+
+    it('unwraps and verifies JSON-serialized Google FedCM ID token responses', async () => {
+      const email = `fedtest-google-json-${Date.now()}@example.com`;
+      const verifySpy = vi
+        .spyOn(
+          googleClient as unknown as {
+            verifyIdToken: (opts: {
+              idToken: string;
+              audience: string;
+            }) => Promise<LoginTicket>;
+          },
+          'verifyIdToken'
+        )
+        .mockResolvedValueOnce(
+          new LoginTicket('env', {
+            iss: 'https://accounts.google.com',
+            sub: 'google-sub-json',
+            aud: googleIdp.clientId,
+            iat: Math.floor(Date.now() / 1000),
+            exp: Math.floor(Date.now() / 1000) + 3600,
+            email,
+            email_verified: true,
+            name: 'Google JSON Tester',
+            nonce: 'session-nonce-123',
+          })
+        );
+
+      const res = await fetch(
+        `http://127.0.0.1:${port}/federation/verifyIdToken`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: JSON.stringify({
+            token: JSON.stringify({id_token: 'unwrapped.google.jwt'}),
+            url: googleIdp.origin,
+          }),
+        }
+      );
+
+      expect(res.status).toBe(200);
+      expect(verifySpy).toHaveBeenCalledWith({
+        idToken: 'unwrapped.google.jwt',
+        audience: googleIdp.clientId,
+      });
+      const user = await res.json();
+      createdUserIds.push(user.id);
+      expect(user.username).toBe(email);
+      expect(mockSession.challenge).toBeUndefined();
+    });
+
+    it('rejects malformed or error JSON payloads from Google FedCM with 401 and consumes challenge', async () => {
+      const verifySpy = vi.spyOn(
+        googleClient as unknown as {
+          verifyIdToken: () => Promise<LoginTicket>;
+        },
+        'verifyIdToken'
+      );
+
+      for (const badToken of [
+        '{malformed-json',
+        JSON.stringify({error: 'access_denied'}),
+      ]) {
+        mockSession = {challenge: 'session-nonce-123'};
+        const res = await fetch(
+          `http://127.0.0.1:${port}/federation/verifyIdToken`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+              token: badToken,
+              url: googleIdp.origin,
+            }),
+          }
+        );
+
+        expect(res.status).toBe(401);
+        expect(mockSession.challenge).toBeUndefined();
+      }
+      expect(verifySpy).not.toHaveBeenCalled();
     });
 
     it('verifies custom IdP HS256 JWTs and rejects replay on a second call', async () => {

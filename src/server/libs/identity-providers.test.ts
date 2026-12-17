@@ -17,7 +17,12 @@
 
 import {afterEach, beforeEach, describe, it} from 'vitest';
 import assert from 'node:assert';
-import {IdentityProvider, IdentityProviders} from './identity-providers.ts';
+import {
+  extractGoogleIdToken,
+  GOOGLE_IDP_ORIGIN,
+  IdentityProvider,
+  IdentityProviders,
+} from './identity-providers.ts';
 
 describe('IdentityProviders', () => {
   let originalIdps: IdentityProvider[];
@@ -66,5 +71,96 @@ describe('IdentityProviders', () => {
     assert.strictEqual(await IdentityProviders.findByOrigin('null'), undefined);
     assert.strictEqual(await IdentityProviders.findByOrigin(''), undefined);
     assert.strictEqual(await IdentityProviders.findByOrigin(123), undefined);
+  });
+
+  describe('getClientOptions', () => {
+    it('strips secret without adding params for non-Google IdPs', () => {
+      const result = IdentityProviders.getClientOptions(
+        sampleIdp,
+        'https://rp.example.com'
+      );
+      assert.strictEqual(result.secret, '');
+      assert.strictEqual(result.params, undefined);
+      assert.strictEqual(sampleIdp.secret, 'idp-secret-value');
+    });
+
+    it('adds required Google OAuth FedCM params and dynamic ss_domain', () => {
+      const googleIdp: IdentityProvider = {
+        name: 'Google',
+        origin: GOOGLE_IDP_ORIGIN,
+        configURL: 'https://accounts.google.com/gsi/fedcm.json',
+        clientId: 'google-client-id.apps.googleusercontent.com',
+        secret: 'unused',
+      };
+
+      const result = IdentityProviders.getClientOptions(
+        googleIdp,
+        'https://rp.example.com'
+      );
+      assert.strictEqual(result.secret, '');
+      assert.deepStrictEqual(result.params, {
+        response_type: 'id_token',
+        scope: 'openid email profile',
+        ss_domain: 'https://rp.example.com',
+      });
+      assert.strictEqual(googleIdp.params, undefined);
+    });
+
+    it('preserves explicit config params while filling missing Google defaults', () => {
+      const googleIdp: IdentityProvider = {
+        name: 'Google',
+        origin: GOOGLE_IDP_ORIGIN,
+        configURL: 'https://accounts.google.com/gsi/fedcm.json',
+        clientId: 'google-client-id.apps.googleusercontent.com',
+        secret: 'unused',
+        params: {
+          response_type: 'id_token',
+          scope: 'openid email',
+        },
+      };
+
+      const result = IdentityProviders.getClientOptions(
+        googleIdp,
+        'https://rp.example.com'
+      );
+      assert.deepStrictEqual(result.params, {
+        response_type: 'id_token',
+        scope: 'openid email',
+        ss_domain: 'https://rp.example.com',
+      });
+    });
+  });
+
+  describe('extractGoogleIdToken', () => {
+    it('returns raw JWT strings unchanged', () => {
+      assert.strictEqual(
+        extractGoogleIdToken('header.payload.signature'),
+        'header.payload.signature'
+      );
+    });
+
+    it('extracts id_token from JSON-serialized OAuth FedCM responses', () => {
+      const wrapped = JSON.stringify({
+        id_token: 'header.payload.signature',
+        expires_in: 3600,
+      });
+      assert.strictEqual(
+        extractGoogleIdToken(wrapped),
+        'header.payload.signature'
+      );
+    });
+
+    it('throws on malformed JSON or JSON payloads without a valid id_token', () => {
+      for (const invalid of [
+        '{malformed',
+        JSON.stringify({error: 'access_denied'}),
+        JSON.stringify({id_token: ''}),
+        JSON.stringify({id_token: '   '}),
+        JSON.stringify({id_token: 123}),
+        '{"__proto__":{"id_token":"evil.jwt.token"}}',
+      ]) {
+        assert.throws(() => extractGoogleIdToken(invalid));
+      }
+    });
   });
 });

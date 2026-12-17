@@ -100,6 +100,51 @@ describe('SesameIdP', () => {
       ]);
     });
 
+    it('should preserve per-IdP params from /federation/options', async () => {
+      const idp = new SesameIdP([
+        'https://idp.example.com',
+        'https://accounts.google.com',
+      ]);
+
+      vi.mocked(post).mockResolvedValueOnce({
+        idps: [
+          {
+            configURL: 'https://idp.example.com/fedcm.json',
+            clientId: 'client123',
+          },
+          {
+            configURL: 'https://accounts.google.com/gsi/fedcm.json',
+            clientId: 'google-client-id',
+            params: {
+              response_type: 'id_token',
+              scope: 'openid email profile',
+              ss_domain: 'https://rp.example.com',
+            },
+          },
+        ],
+      });
+
+      await idp.initialize();
+
+      expect(idp.idps).toEqual([
+        {
+          origin: 'https://idp.example.com',
+          configURL: 'https://idp.example.com/fedcm.json',
+          clientId: 'client123',
+        },
+        {
+          origin: 'https://accounts.google.com',
+          configURL: 'https://accounts.google.com/gsi/fedcm.json',
+          clientId: 'google-client-id',
+          params: {
+            response_type: 'id_token',
+            scope: 'openid email profile',
+            ss_domain: 'https://rp.example.com',
+          },
+        },
+      ]);
+    });
+
     it('should throw error during initialize if configURL is missing', async () => {
       const idp = new SesameIdP(['https://idp.example.com']);
 
@@ -184,6 +229,81 @@ describe('SesameIdP', () => {
       expect(post).toHaveBeenCalledWith('/federation/verifyIdToken', {
         token: 'mock-token',
         url: 'https://idp.example.com',
+      });
+      expect(result).toEqual(mockUser);
+    });
+
+    it('should merge per-IdP params with session nonce and caller params in multi-IdP signIn', async () => {
+      const idp = new SesameIdP([
+        'https://idp.example.com',
+        'https://accounts.google.com',
+      ]);
+      idp.idps = [
+        {
+          origin: 'https://idp.example.com',
+          configURL: 'https://idp.example.com/fedcm.json',
+          clientId: 'client123',
+        },
+        {
+          origin: 'https://accounts.google.com',
+          configURL: 'https://accounts.google.com/gsi/fedcm.json',
+          clientId: 'google-client-id',
+          params: {
+            response_type: 'id_token',
+            scope: 'openid email profile',
+            ss_domain: 'https://rp.example.com',
+            nonce: 'stale-static-nonce',
+          },
+        },
+      ];
+
+      vi.mocked($).mockReturnValue({content: 'session-nonce'} as any);
+
+      const mockCredential = {
+        configURL: 'https://accounts.google.com/gsi/fedcm.json',
+        token: JSON.stringify({id_token: 'mock-google-jwt'}),
+      };
+      mockGet.mockResolvedValueOnce(mockCredential);
+
+      const mockUser = {id: 'user456', username: 'google@example.com'};
+      vi.mocked(post).mockResolvedValueOnce(mockUser);
+
+      const result = await idp.signIn({
+        mode: 'passive',
+        mediation: 'required',
+      });
+
+      expect(mockGet).toHaveBeenCalledWith({
+        identity: {
+          providers: [
+            {
+              configURL: 'https://idp.example.com/fedcm.json',
+              clientId: 'client123',
+              loginHint: undefined,
+              fields: undefined,
+              params: {nonce: 'session-nonce'},
+            },
+            {
+              configURL: 'https://accounts.google.com/gsi/fedcm.json',
+              clientId: 'google-client-id',
+              loginHint: undefined,
+              fields: undefined,
+              params: {
+                response_type: 'id_token',
+                scope: 'openid email profile',
+                ss_domain: 'https://rp.example.com',
+                nonce: 'session-nonce',
+              },
+            },
+          ],
+          mode: 'passive',
+          context: undefined,
+        },
+        mediation: 'required',
+      });
+      expect(post).toHaveBeenCalledWith('/federation/verifyIdToken', {
+        token: JSON.stringify({id_token: 'mock-google-jwt'}),
+        url: 'https://accounts.google.com',
       });
       expect(result).toEqual(mockUser);
     });

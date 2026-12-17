@@ -22,9 +22,12 @@ import {
   FederationMappings,
 } from '../libs/federation-mappings.ts';
 import {
+  extractGoogleIdToken,
+  GOOGLE_IDP_ORIGIN,
   IdentityProvider,
   IdentityProviders,
 } from '../libs/identity-providers.ts';
+import {compareUrls, getRequestContext} from '../libs/helpers.ts';
 import {OAuth2Client} from 'google-auth-library';
 import {Users} from '../libs/users.ts';
 import {csrfCheck} from '../middlewares/common.ts';
@@ -88,6 +91,7 @@ router.post(
       return;
     }
     try {
+      const {origin} = getRequestContext(req);
       for (const _url of urls) {
         const url = new URL(_url);
         const idp = await IdentityProviders.findByOrigin(url.toString());
@@ -95,8 +99,7 @@ router.post(
           res.status(404).json({error: 'No matching identity provider found.'});
           return;
         }
-        idp.secret = '';
-        idps.push(idp);
+        idps.push(IdentityProviders.getClientOptions(idp, origin));
       }
       options.idps = idps;
       res.json(options);
@@ -256,9 +259,10 @@ router.post(
       }
 
       let payload;
-      if (idp.origin === 'https://accounts.google.com') {
+      if (compareUrls(idp.origin, GOOGLE_IDP_ORIGIN)) {
+        const idToken = extractGoogleIdToken(raw_token);
         const ticket = await googleClient.verifyIdToken({
-          idToken: raw_token,
+          idToken,
           audience: idp.clientId,
         });
         payload = ticket.getPayload();
