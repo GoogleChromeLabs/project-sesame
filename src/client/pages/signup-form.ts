@@ -18,7 +18,7 @@
 import '~project-sesame/client/layout';
 import {
   loading,
-  redirect,
+  completeSignIn,
   postForm,
   toast,
   setRedirect,
@@ -29,7 +29,7 @@ const r = setRedirect('a[href="/signin-form"]');
 postForm(
   async () => {
     loading.stop();
-    await redirect(r || '/home');
+    await completeSignIn(r || '/home');
   },
   (error: Error) => {
     loading.stop();

@@ -16,7 +16,7 @@
  */
 
 import '../layout';
-import {$, loading, redirect, toast, setRedirect} from '../helpers/index';
+import {$, loading, completeSignIn, toast, setRedirect} from '../helpers/index';
 import {capabilities, authenticate} from '../helpers/publickey';
 
 const r = setRedirect('#password-signin');
@@ -38,12 +38,7 @@ if (capabilities?.userVerifyingPlatformAuthenticator) {
         if (user) {
           // If `r` was specified in the original URL, redirect the user there.
           // Use the `r` variable captured at the start.
-          // @ts-ignore
-          if (window.IdentityProvider) {
-            // @ts-ignore
-            IdentityProvider.close();
-          }
-          await redirect(r || '/home');
+          await completeSignIn(r || '/home');
         } else {
           // This case might not be reachable if authenticate throws on failure,
           // but kept for robustness.

@@ -348,7 +348,7 @@ router.post(
       }
 
       // Set the user as a signed in status
-      setSignedIn(user, req, res);
+      await setSignedIn(user, req, res);
 
       res.status(200).json(user);
     } catch (error: any) {
@@ -407,7 +407,7 @@ router.post(
     }
 
     // Set the user as a signed in status
-    setSignedIn(user, req, res);
+    await setSignedIn(user, req, res);
     res.json({});
   }
 );

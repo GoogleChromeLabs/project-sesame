@@ -19,6 +19,7 @@ import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 
 const mockLoadingStop = vi.fn();
 const mockRedirect = vi.fn();
+const mockCompleteSignIn = vi.fn();
 const mockToast = vi.fn();
 const mockRegisterCredential = vi.fn();
 
@@ -45,6 +46,7 @@ vi.mock('~project-sesame/client/helpers/index', () => ({
     stop: (...args: unknown[]) => mockLoadingStop(...args),
   },
   redirect: (...args: unknown[]) => mockRedirect(...args),
+  completeSignIn: (...args: unknown[]) => mockCompleteSignIn(...args),
   toast: (...args: unknown[]) => mockToast(...args),
   postForm: (
     onSuccess: PostFormSuccess,
@@ -91,7 +93,7 @@ describe('passkey-signup page', () => {
     await capturedSuccess!();
 
     expect(mockRegisterCredential).toHaveBeenCalledOnce();
-    expect(mockRedirect).toHaveBeenCalledWith('/home');
+    expect(mockCompleteSignIn).toHaveBeenCalledWith('/home');
     expect(mockToast).not.toHaveBeenCalled();
   });
 
@@ -107,6 +109,7 @@ describe('passkey-signup page', () => {
     expect(mockToast).toHaveBeenCalledWith(
       'A passkey already exists for this device.'
     );
+    expect(mockCompleteSignIn).not.toHaveBeenCalled();
     expect(mockRedirect).not.toHaveBeenCalled();
   });
 
@@ -120,6 +123,7 @@ describe('passkey-signup page', () => {
 
     expect(mockLoadingStop).toHaveBeenCalledOnce();
     expect(mockToast).not.toHaveBeenCalled();
+    expect(mockCompleteSignIn).not.toHaveBeenCalled();
     expect(mockRedirect).not.toHaveBeenCalled();
   });
 

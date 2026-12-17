@@ -517,6 +517,11 @@ app.get(
   '/home',
   pageAclCheck(PageType.SignedIn),
   (req: Request, res: Response): void => {
+    if (config.is_idp) {
+      // Keep the browser's FedCM Login Status in sync if a login popup lands on
+      // `/home` (for example, after an already-signed-in redirect).
+      res.setHeader('Set-Login', 'logged-in');
+    }
     res.render('home.html', {
       title: 'home',
     });

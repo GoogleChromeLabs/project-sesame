@@ -16,11 +16,15 @@
  */
 
 import '~project-sesame/client/layout';
-import {redirect, postForm, toast} from '~project-sesame/client/helpers/index';
+import {
+  completeSignIn,
+  postForm,
+  toast,
+} from '~project-sesame/client/helpers/index';
 
 postForm(
   async () => {
-    await redirect('/home');
+    await completeSignIn('/home');
   },
   (error: Error) => {
     toast(error.message);

@@ -270,3 +270,138 @@ describe('postForm', () => {
     );
   });
 });
+
+describe('closeFedCmPopup and completeSignIn', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.resetModules();
+    vi.useFakeTimers();
+
+    class MockHTMLDialogElement {}
+    Object.defineProperty(MockHTMLDialogElement.prototype, 'closedBy', {
+      value: 'any',
+      configurable: true,
+    });
+    vi.stubGlobal('HTMLDialogElement', MockHTMLDialogElement);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function setupDom(options: {
+    isIdp?: string;
+    setStatus?: ReturnType<typeof vi.fn>;
+    idpClose?: ReturnType<typeof vi.fn>;
+  }) {
+    const mockLocation = {
+      href: 'https://idp.localhost/passkey-form-autofill',
+      origin: 'https://idp.localhost',
+    };
+    vi.stubGlobal('location', mockLocation);
+    vi.stubGlobal('document', {
+      documentElement: {
+        dataset: options.isIdp !== undefined ? {isIdp: options.isIdp} : {},
+      },
+      querySelector: vi.fn((selector: string) =>
+        selector === '#dialog' ? new HTMLDialogElement() : null
+      ),
+      querySelectorAll: vi.fn(() => []),
+      addEventListener: vi.fn(),
+    });
+    vi.stubGlobal('navigator', {
+      ...(options.setStatus ? {login: {setStatus: options.setStatus}} : {}),
+    });
+    vi.stubGlobal('window', {
+      ...(options.idpClose
+        ? {IdentityProvider: {close: options.idpClose}}
+        : {}),
+    });
+    return mockLocation;
+  }
+
+  it('awaits navigator.login.setStatus before calling IdentityProvider.close and defers redirect on IdP', async () => {
+    const events: string[] = [];
+    let resolveStatus!: () => void;
+    const setStatus = vi.fn(
+      () =>
+        new Promise<void>(resolve => {
+          events.push('setStatus:start');
+          resolveStatus = () => {
+            events.push('setStatus:done');
+            resolve();
+          };
+        })
+    );
+    const idpClose = vi.fn(() => {
+      events.push('IdentityProvider.close');
+    });
+    const mockLocation = setupDom({isIdp: 'true', setStatus, idpClose});
+
+    const {completeSignIn} = await import('./index.js');
+    const promise = completeSignIn('/home');
+
+    expect(setStatus).toHaveBeenCalledWith('logged-in');
+    expect(idpClose).not.toHaveBeenCalled();
+
+    resolveStatus();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(events).toEqual([
+      'setStatus:start',
+      'setStatus:done',
+      'IdentityProvider.close',
+    ]);
+    // Redirect must be deferred so `location.href` does not race with `close()`.
+    expect(mockLocation.href).toBe(
+      'https://idp.localhost/passkey-form-autofill'
+    );
+
+    await vi.advanceTimersByTimeAsync(300);
+    await promise;
+
+    expect(mockLocation.href).toBe('https://idp.localhost/home');
+  });
+
+  it('still calls IdentityProvider.close if navigator.login.setStatus rejects', async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const setStatus = vi.fn().mockRejectedValueOnce(new Error('not supported'));
+    const idpClose = vi.fn();
+    setupDom({isIdp: 'true', setStatus, idpClose});
+
+    const {closeFedCmPopup} = await import('./index.js');
+    const closed = await closeFedCmPopup();
+
+    expect(closed).toBe(true);
+    expect(idpClose).toHaveBeenCalledOnce();
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('skips FedCM calls and redirects immediately on RP pages', async () => {
+    const setStatus = vi.fn().mockResolvedValue(undefined);
+    const idpClose = vi.fn();
+    const mockLocation = setupDom({isIdp: 'false', setStatus, idpClose});
+
+    const {completeSignIn} = await import('./index.js');
+    await completeSignIn('/home');
+
+    expect(setStatus).not.toHaveBeenCalled();
+    expect(idpClose).not.toHaveBeenCalled();
+    expect(mockLocation.href).toBe('https://idp.localhost/home');
+  });
+
+  it('redirects immediately on IdP when IdentityProvider.close is unavailable', async () => {
+    const setStatus = vi.fn().mockResolvedValue(undefined);
+    const mockLocation = setupDom({isIdp: 'true', setStatus});
+
+    const {completeSignIn} = await import('./index.js');
+    await completeSignIn('/home');
+
+    expect(setStatus).toHaveBeenCalledWith('logged-in');
+    expect(mockLocation.href).toBe('https://idp.localhost/home');
+  });
+});
