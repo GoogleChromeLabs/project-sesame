@@ -150,14 +150,36 @@ describe('IdentityProviders', () => {
       );
     });
 
-    it('throws on malformed JSON or JSON payloads without a valid id_token', () => {
+    it('extracts id_token from already-parsed plain JSON objects (W3C FedCM structured tokens)', () => {
+      assert.strictEqual(
+        extractGoogleIdToken({
+          id_token: 'header.payload.signature',
+          expires_in: 3600,
+        }),
+        'header.payload.signature'
+      );
+    });
+
+    it('throws on malformed JSON, invalid types, or payloads without a valid id_token', () => {
       for (const invalid of [
+        '',
+        '   ',
+        null,
+        undefined,
+        123,
+        true,
+        ['header.payload.signature'],
         '{malformed',
         JSON.stringify({error: 'access_denied'}),
         JSON.stringify({id_token: ''}),
         JSON.stringify({id_token: '   '}),
         JSON.stringify({id_token: 123}),
         '{"__proto__":{"id_token":"evil.jwt.token"}}',
+        {},
+        {error: 'access_denied'},
+        {id_token: ''},
+        {id_token: 123},
+        Object.create({id_token: 'inherited.jwt.token'}),
       ]) {
         assert.throws(() => extractGoogleIdToken(invalid));
       }

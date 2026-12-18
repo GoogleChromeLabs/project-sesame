@@ -253,6 +253,7 @@ describe('SesameIdP', () => {
             scope: 'openid email profile',
             ss_domain: 'https://rp.example.com',
             nonce: 'stale-static-nonce',
+            prompt: 'none',
           },
         },
       ];
@@ -271,6 +272,7 @@ describe('SesameIdP', () => {
       const result = await idp.signIn({
         mode: 'passive',
         mediation: 'required',
+        params: {prompt: 'select_account'},
       });
 
       expect(mockGet).toHaveBeenCalledWith({
@@ -281,7 +283,7 @@ describe('SesameIdP', () => {
               clientId: 'client123',
               loginHint: undefined,
               fields: undefined,
-              params: {nonce: 'session-nonce'},
+              params: {nonce: 'session-nonce', prompt: 'select_account'},
             },
             {
               configURL: 'https://accounts.google.com/gsi/fedcm.json',
@@ -293,6 +295,7 @@ describe('SesameIdP', () => {
                 scope: 'openid email profile',
                 ss_domain: 'https://rp.example.com',
                 nonce: 'session-nonce',
+                prompt: 'select_account',
               },
             },
           ],

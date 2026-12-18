@@ -183,12 +183,18 @@ describe('Federation Middleware', () => {
   });
 
   describe('POST /federation/verifyIdToken', () => {
-    it('returns 400 when token or url is missing, non-string, or malformed URL without consuming challenge', async () => {
+    it('returns 400 when token or url is missing, malformed, oversized, or invalid type without consuming challenge', async () => {
       for (const body of [
         {},
         {token: '', url: demoIdp.origin},
         {token: 'abc', url: ''},
         {token: 123, url: demoIdp.origin},
+        {token: null, url: googleIdp.origin},
+        {token: ['abc'], url: googleIdp.origin},
+        {token: 123, url: googleIdp.origin},
+        {token: true, url: googleIdp.origin},
+        {token: {id_token: 'abc'}, url: demoIdp.origin},
+        {token: {id_token: 'a'.repeat(16385)}, url: googleIdp.origin},
         {token: 'abc.def.ghi', url: 'not-a-valid-url'},
         {token: 'abc.def.ghi', url: 'javascript:alert(1)'},
       ]) {
@@ -399,6 +405,58 @@ describe('Federation Middleware', () => {
       expect(mockSession.challenge).toBeUndefined();
     });
 
+    it('unwraps and verifies structured JSON object Google FedCM ID token responses', async () => {
+      const email = `fedtest-google-obj-${Date.now()}@example.com`;
+      const verifySpy = vi
+        .spyOn(
+          googleClient as unknown as {
+            verifyIdToken: (opts: {
+              idToken: string;
+              audience: string;
+            }) => Promise<LoginTicket>;
+          },
+          'verifyIdToken'
+        )
+        .mockResolvedValueOnce(
+          new LoginTicket('env', {
+            iss: 'https://accounts.google.com',
+            sub: 'google-sub-obj',
+            aud: googleIdp.clientId,
+            iat: Math.floor(Date.now() / 1000),
+            exp: Math.floor(Date.now() / 1000) + 3600,
+            email,
+            email_verified: true,
+            name: 'Google Object Tester',
+            nonce: 'session-nonce-123',
+          })
+        );
+
+      const res = await fetch(
+        `http://127.0.0.1:${port}/federation/verifyIdToken`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: JSON.stringify({
+            token: {id_token: 'structured.google.jwt'},
+            url: googleIdp.origin,
+          }),
+        }
+      );
+
+      expect(res.status).toBe(200);
+      expect(verifySpy).toHaveBeenCalledWith({
+        idToken: 'structured.google.jwt',
+        audience: googleIdp.clientId,
+      });
+      const user = await res.json();
+      createdUserIds.push(user.id);
+      expect(user.username).toBe(email);
+      expect(mockSession.challenge).toBeUndefined();
+    });
+
     it('rejects malformed or error JSON payloads from Google FedCM with 401 and consumes challenge', async () => {
       const verifySpy = vi.spyOn(
         googleClient as unknown as {
@@ -410,6 +468,7 @@ describe('Federation Middleware', () => {
       for (const badToken of [
         '{malformed-json',
         JSON.stringify({error: 'access_denied'}),
+        {error: 'access_denied'},
       ]) {
         mockSession = {challenge: 'session-nonce-123'};
         const res = await fetch(
