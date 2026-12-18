@@ -89,10 +89,17 @@ describe('Federation Middleware', () => {
     });
   });
 
+  const createMockSession = (
+    overrides: Record<string, unknown> = {}
+  ): Record<string, any> => ({
+    save: vi.fn((cb?: (err?: unknown) => void) => cb?.()),
+    ...overrides,
+  });
+
   beforeEach(() => {
     originalIdps = [...IdentityProviders.idps];
     IdentityProviders.idps = [demoIdp, googleIdp];
-    mockSession = {challenge: 'session-nonce-123'};
+    mockSession = createMockSession({challenge: 'session-nonce-123'});
     mockSigninStatus = UserSignInStatus.SignedOut;
     vi.restoreAllMocks();
   });
@@ -210,7 +217,7 @@ describe('Federation Middleware', () => {
         {nonce: 'session-nonce-123', email_verified: false},
         {nonce: 'session-nonce-123', email_verified: undefined},
       ]) {
-        mockSession = {challenge: 'session-nonce-123'};
+        mockSession = createMockSession({challenge: 'session-nonce-123'});
         vi.spyOn(
           googleClient as unknown as {
             verifyIdToken: () => Promise<LoginTicket>;
@@ -320,6 +327,7 @@ describe('Federation Middleware', () => {
       createdUserIds.push(user.id);
       expect(user.username).toBe(email);
       expect(mockSession.challenge).toBeUndefined();
+      expect(mockSession.save).toHaveBeenCalledTimes(1);
       expect(res.headers.get('set-login')).toBe('logged-in');
     });
 
@@ -350,6 +358,7 @@ describe('Federation Middleware', () => {
         }
       );
       expect(first.status).toBe(200);
+      expect(mockSession.save).toHaveBeenCalledTimes(1);
       const created = await first.json();
       createdUserIds.push(created.id);
 

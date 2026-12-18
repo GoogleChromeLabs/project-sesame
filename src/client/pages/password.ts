@@ -17,7 +17,7 @@
 
 import '~project-sesame/client/layout';
 import {
-  redirect,
+  completeSignIn,
   postForm,
   toast,
   setRedirect,
@@ -46,12 +46,7 @@ postForm(
         }
       }
     }
-    // @ts-ignore
-    if (window.IdentityProvider) {
-      // @ts-ignore
-      IdentityProvider.close();
-    }
-    await redirect(r || '/home');
+    await completeSignIn(r || '/home');
   },
   (error: Error) => {
     toast(error.message);

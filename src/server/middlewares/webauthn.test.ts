@@ -196,7 +196,9 @@ describe('WebAuthn Middlewares', () => {
   });
 
   beforeEach(() => {
-    mockSession = {};
+    mockSession = {
+      save: vi.fn((cb?: (err?: unknown) => void) => cb?.()),
+    };
   });
 
   describe('removeKey and renameKey validation and ownership', () => {
@@ -559,6 +561,7 @@ describe('WebAuthn Middlewares', () => {
       assert.strictEqual(status, 200, JSON.stringify(body));
       assert.strictEqual(body.username, username);
       assert.strictEqual(mockSession.user?.username, username);
+      assert.strictEqual(mockSession.save.mock.calls.length, 1);
     });
 
     test('accepts a cross-origin assertion from an allowed embedder', async () => {

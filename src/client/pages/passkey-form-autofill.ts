@@ -20,6 +20,7 @@ import {
   $,
   loading,
   redirect,
+  completeSignIn,
   postForm,
   toast,
   setRedirect,
@@ -55,15 +56,10 @@ async function initAutofill() {
       // If a conditional UI is supported, invoke the conditional `authenticate()` immediately.
       const user = await authenticate({mediation: 'conditional'});
       if (user) {
-        // When the user is signed in, redirect to the home page.
+        // When the user is signed in, close any FedCM login popup or redirect home.
         $('#username').value = user.username;
         loading.start();
-        // @ts-ignore
-        if (window.IdentityProvider) {
-          // @ts-ignore
-          IdentityProvider.close();
-        }
-        await redirect(r || '/home');
+        await completeSignIn(r || '/home');
       } else {
         throw new Error('User not found.');
       }

@@ -16,7 +16,13 @@
  */
 
 import {html, render} from 'lit';
-import {$, post, loading, toast} from '~project-sesame/client/helpers/index';
+import {
+  $,
+  post,
+  loading,
+  toast,
+  closeFedCmPopup,
+} from '~project-sesame/client/helpers/index';
 import '~project-sesame/client/layout';
 
 /**
@@ -87,6 +93,11 @@ async function renderDisplayName(): Promise<void> {
     $('#userinfo')
   );
 }
+
+// If a FedCM login popup landed on `/home` (for example, after an
+// already-signed-in redirect), sync login status and close the popup.
+// Outside a FedCM popup this is a no-op.
+void closeFedCmPopup();
 
 loading.start();
 renderDisplayName();

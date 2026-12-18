@@ -253,7 +253,7 @@ router.post(
       const newUser = await Users.create(username, user);
       if (newUser) {
         // Set the user as a signed in status
-        setSignedIn(newUser, req, res);
+        await setSignedIn(newUser, req, res);
 
         res.json(newUser);
         return;
@@ -316,7 +316,7 @@ router.post(
       const newUser = await Users.create(username, user);
       if (newUser) {
         // Set the user as a signed in status
-        setSignedIn(newUser, req, res);
+        await setSignedIn(newUser, req, res);
 
         res.json(newUser);
         return;
@@ -370,7 +370,7 @@ router.post(
       const user = await Users.validatePassword(username, password);
       if (user) {
         // Set the user as a signed in status
-        setSignedIn(user, req, res);
+        await setSignedIn(user, req, res);
 
         res.json(user);
         return;
@@ -426,7 +426,7 @@ router.post(
     const user = await Users.validatePassword(username, password);
     if (user) {
       // Set the user as a signed in status
-      setSignedIn(user, req, res);
+      await setSignedIn(user, req, res);
 
       res.json(user);
       return;
@@ -502,7 +502,7 @@ router.post(
       ...existing,
       password: normalizedPassword,
     });
-    setSignedIn({...updatedUser}, req, res);
+    await setSignedIn({...updatedUser}, req, res);
 
     res.json({});
   }

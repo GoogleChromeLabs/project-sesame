@@ -161,6 +161,21 @@ export class SessionService {
   }
 
   /**
+   * Persists the current session state to the configured session store.
+   */
+  save(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.session.save(err => {
+        if (err) {
+          reject(err);
+        } else {
+          resolve();
+        }
+      });
+    });
+  }
+
+  /**
    * Sets the user as signed out in the session.
    * This function destroys the current session, effectively logging the user out.
    */
@@ -525,25 +540,32 @@ export function apiAclCheck(apiType: ApiType): RequestHandlerParams {
 }
 
 /**
- * Sets the user as signed in in the session.
- * This function updates the session to reflect that the user has successfully
- * signed in. It clears any pending sign-up or sign-in states, sets the
- * `last_signedin_at` timestamp, stores the user object, and sets the
- * 'Set-Login' header for the Login Status API.
+ * Sets the user as signed in in the session, persists the session to the store,
+ * and sets the `Set-Login: logged-in` header for the FedCM Login Status API.
+ *
+ * Awaiting `session.save()` before setting the header ensures that Firestore
+ * commits the authenticated session before `express-session`'s `res.end()`
+ * flushes the `Set-Login` response header (which triggers FedCM's immediate
+ * `/fedcm/accounts` fetch).
  *
  * @param user - The user object to store in the session.
  * @param req - The request object.
  * @param res - The response object.
  */
-export function setSignedIn(user: User, req: Request, res: Response): void {
+export async function setSignedIn(
+  user: User,
+  req: Request,
+  res: Response
+): Promise<void> {
   delete user.password;
   logger.debug('Set signed-in');
 
-  new SessionService(req.session).setSignedIn(user);
+  const sessionService = new SessionService(req.session);
+  sessionService.setSignedIn(user);
+  await sessionService.save();
   // Set a login status using the Login Status API
   logger.debug(`The user logged in as ${user.username}`);
   res.setHeader('Set-Login', 'logged-in');
-  return;
 }
 
 /**

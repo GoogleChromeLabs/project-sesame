@@ -19,6 +19,7 @@ import '~project-sesame/client/layout';
 import {
   loading,
   redirect,
+  completeSignIn,
   postForm,
   toast,
 } from '~project-sesame/client/helpers/index';
@@ -36,7 +37,7 @@ postForm(
     ) {
       return registerCredential()
         .then(async () => {
-          await redirect('/home');
+          await completeSignIn('/home');
         })
         .catch((error: unknown) => {
           // Stop the loading UI

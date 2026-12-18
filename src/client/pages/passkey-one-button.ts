@@ -20,6 +20,7 @@ import {
   $,
   loading,
   redirect,
+  completeSignIn,
   toast,
 } from '~project-sesame/client/helpers/index';
 import {
@@ -41,7 +42,7 @@ if (capabilities) {
         // const user = await authenticate('immediate');
         const user = await authenticate();
         if (user) {
-          await redirect('/home');
+          await completeSignIn('/home');
         } else {
           throw new Error('User not found.');
         }

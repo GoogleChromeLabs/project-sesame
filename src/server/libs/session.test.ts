@@ -15,9 +15,10 @@
  * limitations under the License
  */
 
-import {test, describe, it, beforeEach} from 'vitest';
+import {describe, it, beforeEach, vi} from 'vitest';
 import assert from 'node:assert';
-import {SessionService, UserSignInStatus} from './session.js';
+import {Request, Response} from 'express';
+import {SessionService, UserSignInStatus, setSignedIn} from './session.js';
 import {Session} from 'express-session';
 import {User, SignUpUser} from './users.js';
 
@@ -119,6 +120,100 @@ describe('SessionService', () => {
       assert.strictEqual(mockSession.signup_user, undefined);
       assert.deepStrictEqual(mockSession.user, user);
       assert.ok(mockSession.last_signedin_at);
+    });
+  });
+
+  describe('Save', () => {
+    it('should resolve when session.save succeeds', async () => {
+      let saved = false;
+      mockSession.save = fn => {
+        saved = true;
+        if (fn) fn(undefined);
+        return mockSession as Session;
+      };
+
+      await service.save();
+      assert.ok(saved);
+    });
+
+    it('should reject when session.save fails', async () => {
+      mockSession.save = fn => {
+        if (fn) fn(new Error('Firestore unavailable'));
+        return mockSession as Session;
+      };
+
+      await assert.rejects(() => service.save(), /Firestore unavailable/);
+    });
+  });
+
+  describe('setSignedIn helper', () => {
+    it('should await session.save() before setting Set-Login: logged-in header', async () => {
+      const events: string[] = [];
+      let finishSave!: () => void;
+
+      mockSession.save = fn => {
+        events.push('save:start');
+        finishSave = () => {
+          events.push('save:done');
+          if (fn) fn(undefined);
+        };
+        return mockSession as Session;
+      };
+
+      const setHeader = vi.fn((name: string, value: string) => {
+        events.push(`header:${name}=${value}`);
+      });
+
+      const user = {
+        id: '1',
+        username: 'alice',
+        displayName: 'Alice',
+        password: 'secret',
+      } as User;
+
+      const req = {session: mockSession} as unknown as Request;
+      const res = {setHeader} as unknown as Response;
+
+      const promise = setSignedIn(user, req, res);
+
+      assert.deepStrictEqual(events, ['save:start']);
+      assert.strictEqual(setHeader.mock.calls.length, 0);
+      assert.strictEqual(user.password, undefined);
+      assert.strictEqual(mockSession.user?.username, 'alice');
+
+      finishSave();
+      await promise;
+
+      assert.deepStrictEqual(events, [
+        'save:start',
+        'save:done',
+        'header:Set-Login=logged-in',
+      ]);
+    });
+
+    it('should reject and omit Set-Login header when session.save() fails', async () => {
+      mockSession.save = fn => {
+        if (fn) fn(new Error('Firestore unavailable'));
+        return mockSession as Session;
+      };
+
+      const setHeader = vi.fn();
+
+      const user = {
+        id: '1',
+        username: 'alice',
+        displayName: 'Alice',
+        password: 'secret',
+      } as User;
+
+      const req = {session: mockSession} as unknown as Request;
+      const res = {setHeader} as unknown as Response;
+
+      await assert.rejects(
+        () => setSignedIn(user, req, res),
+        /Firestore unavailable/
+      );
+      assert.strictEqual(setHeader.mock.calls.length, 0);
     });
   });
 

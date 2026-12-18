@@ -611,7 +611,7 @@ router.post(
       // If this is a sign-up, create a new user
       if (signin_status === UserSignInStatus.SigningUp) {
         user = await Users.create(username, signup_user);
-        setSignedIn(user, req, res);
+        await setSignedIn(user, req, res);
       }
 
       // Respond with the user information.
@@ -910,7 +910,7 @@ router.post(
       await PublicKeyCredentials.update(cred);
 
       // Set the user as a signed in status
-      setSignedIn(user, req, res);
+      await setSignedIn(user, req, res);
 
       res.json(user);
     } catch (error: any) {

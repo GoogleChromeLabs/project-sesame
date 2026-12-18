@@ -83,6 +83,71 @@ export const redirect = async (
   });
 };
 
+const FEDCM_POPUP_CLOSE_REDIRECT_DELAY_MS = 300;
+
+/**
+ * Updates the browser's FedCM Login Status and closes the FedCM login popup
+ * when running as an Identity Provider (IdP).
+ *
+ * Awaits `navigator.login.setStatus('logged-in')` before invoking
+ * `IdentityProvider.close()` so both messages are ordered on Chromium's
+ * `FederatedRequestService` channel and the browser has recorded the
+ * `logged-in` transition prior to closing the popup. Outside a FedCM popup,
+ * `IdentityProvider.close()` is a no-op.
+ *
+ * @returns `true` if `IdentityProvider.close()` was invoked; `false` otherwise.
+ */
+export async function closeFedCmPopup(): Promise<boolean> {
+  if (document.documentElement?.dataset?.isIdp !== 'true') {
+    return false;
+  }
+
+  const nav = navigator as Navigator & {
+    login?: {
+      setStatus?: (status: 'logged-in' | 'logged-out') => Promise<void>;
+    };
+  };
+  if (typeof nav.login?.setStatus === 'function') {
+    try {
+      await nav.login.setStatus('logged-in');
+    } catch (error) {
+      console.error('Failed to update FedCM login status:', error);
+    }
+  }
+
+  const idp = (window as Window & {IdentityProvider?: {close?: () => void}})
+    .IdentityProvider;
+  if (typeof idp?.close === 'function') {
+    try {
+      idp.close();
+      return true;
+    } catch (error) {
+      console.error('Failed to close FedCM popup:', error);
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Completes a sign-in or sign-up flow by closing any active FedCM IdP login
+ * popup and navigating to the destination path.
+ *
+ * When `IdentityProvider.close()` is invoked on an IdP page, the fallback
+ * redirect is briefly deferred so `location.href` navigation does not race
+ * against `CloseModalDialogView()` tearing down the popup window. In a regular
+ * tab where `IdentityProvider.close()` is a no-op, navigation still proceeds.
+ *
+ * @param path - Destination path within the same origin (defaults to `'/home'`).
+ */
+export async function completeSignIn(path = '/home'): Promise<void> {
+  const closed = await closeFedCmPopup();
+  await redirect(
+    path,
+    closed ? FEDCM_POPUP_CLOSE_REDIRECT_DELAY_MS : undefined
+  );
+}
+
 /**
  * Updates the href of a specified anchor element to include a redirect parameter ('r')
  * from the current page's URL.

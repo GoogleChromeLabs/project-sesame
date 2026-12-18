@@ -22,6 +22,7 @@ const mockLoadingStart = vi.fn();
 const mockLoadingStop = vi.fn();
 const mockToast = vi.fn();
 const mockRender = vi.fn();
+const mockCloseFedCmPopup = vi.fn();
 
 vi.mock('lit', () => ({
   html: (strings: TemplateStringsArray, ...values: unknown[]) => ({
@@ -35,6 +36,7 @@ vi.mock('~project-sesame/client/helpers/index', () => ({
   $: vi.fn(() => ({})),
   post: (...args: unknown[]) => mockPost(...args),
   toast: (...args: unknown[]) => mockToast(...args),
+  closeFedCmPopup: (...args: unknown[]) => mockCloseFedCmPopup(...args),
   loading: {
     start: (...args: unknown[]) => mockLoadingStart(...args),
     stop: (...args: unknown[]) => mockLoadingStop(...args),
@@ -181,5 +183,10 @@ describe('home page - changeDisplayName', () => {
 
     expect(mockToast).toHaveBeenCalledWith('Invalid display name.');
     expect(mockLoadingStop).toHaveBeenCalledOnce();
+  });
+
+  it('calls closeFedCmPopup on page load', async () => {
+    await import('~project-sesame/client/pages/home.js');
+    expect(mockCloseFedCmPopup).toHaveBeenCalledOnce();
   });
 });
