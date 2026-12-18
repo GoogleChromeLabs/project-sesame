@@ -48,6 +48,7 @@ export class SesameIdP {
     origin: string;
     configURL: string;
     clientId: string;
+    params?: Record<string, unknown>;
   }[] = [];
 
   /**
@@ -75,11 +76,23 @@ export class SesameIdP {
         throw new Error('configURL or client ID is not declared.');
       }
       const url = new URL(option.configURL);
-      const idp = {
+      const idp: {
+        origin: string;
+        configURL: string;
+        clientId: string;
+        params?: Record<string, unknown>;
+      } = {
         origin: url.origin,
         configURL: option.configURL,
         clientId: option.clientId,
       };
+      if (
+        option.params &&
+        typeof option.params === 'object' &&
+        !Array.isArray(option.params)
+      ) {
+        idp.params = option.params;
+      }
       this.idps.push(idp);
     }
   }
@@ -116,7 +129,7 @@ export class SesameIdP {
         clientId: idp.clientId,
         loginHint,
         fields,
-        params: {nonce, ...params},
+        params: {...idp.params, nonce, ...params},
       });
     }
 

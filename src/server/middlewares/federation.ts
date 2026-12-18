@@ -22,9 +22,13 @@ import {
   FederationMappings,
 } from '../libs/federation-mappings.ts';
 import {
+  extractGoogleIdToken,
+  GOOGLE_IDP_ORIGIN,
   IdentityProvider,
   IdentityProviders,
+  isPlainObject,
 } from '../libs/identity-providers.ts';
+import {compareUrls, getRequestContext} from '../libs/helpers.ts';
 import {OAuth2Client} from 'google-auth-library';
 import {Users} from '../libs/users.ts';
 import {csrfCheck} from '../middlewares/common.ts';
@@ -34,6 +38,7 @@ import {logger} from '../libs/logger.ts';
 
 const router = Router();
 export const googleClient = new OAuth2Client();
+const MAX_TOKEN_BYTES = 16384;
 
 router.use(csrfCheck);
 
@@ -88,6 +93,7 @@ router.post(
       return;
     }
     try {
+      const {origin} = getRequestContext(req);
       for (const _url of urls) {
         const url = new URL(_url);
         const idp = await IdentityProviders.findByOrigin(url.toString());
@@ -95,8 +101,7 @@ router.post(
           res.status(404).json({error: 'No matching identity provider found.'});
           return;
         }
-        idp.secret = '';
-        idps.push(idp);
+        idps.push(IdentityProviders.getClientOptions(idp, origin));
       }
       options.idps = idps;
       res.json(options);
@@ -208,13 +213,7 @@ router.post(
   async (req: Request, res: Response): Promise<void> => {
     const {token: raw_token, url} = req.body ?? {};
 
-    if (
-      typeof raw_token !== 'string' ||
-      !raw_token.trim() ||
-      raw_token.length > 16384 ||
-      typeof url !== 'string' ||
-      !url.trim()
-    ) {
+    if (typeof url !== 'string' || !url.trim()) {
       res.status(400).json({error: 'Missing or invalid token or url.'});
       return;
     }
@@ -230,6 +229,28 @@ router.post(
       parsedIdpUrl.protocol !== 'https:' &&
       parsedIdpUrl.protocol !== 'http:'
     ) {
+      res.status(400).json({error: 'Missing or invalid token or url.'});
+      return;
+    }
+
+    const isGoogleIdp = compareUrls(parsedIdpUrl.origin, GOOGLE_IDP_ORIGIN);
+    const isStringToken =
+      typeof raw_token === 'string' &&
+      raw_token.trim().length > 0 &&
+      Buffer.byteLength(raw_token, 'utf8') <= MAX_TOKEN_BYTES;
+    let isStructuredGoogleToken = false;
+    if (!isStringToken && isGoogleIdp && isPlainObject(raw_token)) {
+      try {
+        const serialized = JSON.stringify(raw_token);
+        isStructuredGoogleToken =
+          typeof serialized === 'string' &&
+          Buffer.byteLength(serialized, 'utf8') <= MAX_TOKEN_BYTES;
+      } catch {
+        isStructuredGoogleToken = false;
+      }
+    }
+
+    if (!isStringToken && !isStructuredGoogleToken) {
       res.status(400).json({error: 'Missing or invalid token or url.'});
       return;
     }
@@ -256,9 +277,10 @@ router.post(
       }
 
       let payload;
-      if (idp.origin === 'https://accounts.google.com') {
+      if (compareUrls(idp.origin, GOOGLE_IDP_ORIGIN)) {
+        const idToken = extractGoogleIdToken(raw_token);
         const ticket = await googleClient.verifyIdToken({
-          idToken: raw_token,
+          idToken,
           audience: idp.clientId,
         });
         payload = ticket.getPayload();
@@ -269,6 +291,9 @@ router.post(
           throw new Error('Email is not verified.');
         }
       } else {
+        if (typeof raw_token !== 'string') {
+          throw new Error('Invalid ID token format.');
+        }
         logger.debug('Verifying ID Token', {
           token: raw_token,
           secret: idp.secret,
