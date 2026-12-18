@@ -144,10 +144,6 @@ describe('SessionService', () => {
 
       await assert.rejects(() => service.save(), /Firestore unavailable/);
     });
-
-    it('should resolve when session.save is not defined', async () => {
-      await assert.doesNotReject(() => service.save());
-    });
   });
 
   describe('setSignedIn helper', () => {
@@ -193,6 +189,31 @@ describe('SessionService', () => {
         'save:done',
         'header:Set-Login=logged-in',
       ]);
+    });
+
+    it('should reject and omit Set-Login header when session.save() fails', async () => {
+      mockSession.save = fn => {
+        if (fn) fn(new Error('Firestore unavailable'));
+        return mockSession as Session;
+      };
+
+      const setHeader = vi.fn();
+
+      const user = {
+        id: '1',
+        username: 'alice',
+        displayName: 'Alice',
+        password: 'secret',
+      } as User;
+
+      const req = {session: mockSession} as unknown as Request;
+      const res = {setHeader} as unknown as Response;
+
+      await assert.rejects(
+        () => setSignedIn(user, req, res),
+        /Firestore unavailable/
+      );
+      assert.strictEqual(setHeader.mock.calls.length, 0);
     });
   });
 

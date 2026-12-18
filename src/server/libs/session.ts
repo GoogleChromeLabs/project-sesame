@@ -162,15 +162,9 @@ export class SessionService {
 
   /**
    * Persists the current session state to the configured session store.
-   * Resolves immediately if the underlying session object does not expose a
-   * `save` callback (for example, in unit tests using plain mock objects).
    */
   save(): Promise<void> {
     return new Promise((resolve, reject) => {
-      if (typeof this.session?.save !== 'function') {
-        resolve();
-        return;
-      }
       this.session.save(err => {
         if (err) {
           reject(err);

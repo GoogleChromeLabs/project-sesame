@@ -65,7 +65,9 @@ describe('Auth Middleware - /userinfo and /updateDisplayName', () => {
     app = express();
     app.use(express.json());
     app.use((req: Request, res: Response, next: NextFunction) => {
-      lastSession = {};
+      lastSession = {
+        save: vi.fn((cb?: (err?: unknown) => void) => cb?.()),
+      };
       req.session = lastSession as any;
       res.locals = {
         signin_status: UserSignInStatus.SignedIn,
@@ -257,6 +259,7 @@ describe('Auth Middleware - /userinfo and /updateDisplayName', () => {
       );
 
       expect(res.status).toBe(200);
+      expect(lastSession.save).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -298,6 +301,7 @@ describe('Auth Middleware - /userinfo and /updateDisplayName', () => {
       });
 
       expect(res.status).toBe(200);
+      expect(lastSession.save).toHaveBeenCalledTimes(1);
       expect(res.headers.get('set-login')).toBe('logged-in');
       expect(updateSpy).toHaveBeenCalledWith(
         expect.objectContaining({

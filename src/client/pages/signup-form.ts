@@ -28,7 +28,6 @@ const r = setRedirect('a[href="/signin-form"]');
 
 postForm(
   async () => {
-    loading.stop();
     await completeSignIn(r || '/home');
   },
   (error: Error) => {
