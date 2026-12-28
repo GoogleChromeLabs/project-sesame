@@ -30,6 +30,53 @@ vi.mock('mdui/components/navigation-drawer', () => ({
   NavigationDrawer: class {},
 }));
 
+describe('API errors', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    class MockDialog {
+      get closedBy() {
+        return 'any';
+      }
+    }
+    vi.stubGlobal('HTMLDialogElement', MockDialog);
+    vi.stubGlobal('document', {
+      querySelector: vi.fn((selector: string) =>
+        selector === '#dialog' ? new MockDialog() : null
+      ),
+      addEventListener: vi.fn(),
+    });
+    vi.stubGlobal('location', {origin: 'https://rp.localhost'});
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['GET', 404, 'Account not found.'],
+    ['POST', 403, 'Access denied.'],
+  ])(
+    'throws an Error with the server message for %s',
+    async (method, status, message) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: false,
+          status,
+          json: vi.fn().mockResolvedValue({error: message}),
+        })
+      );
+      const {get, post} = await import('./index.js');
+      const error = await (
+        method === 'GET' ? get('/auth') : post('/auth')
+      ).catch(error => error);
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error).toMatchObject({message, error: message, status});
+    }
+  );
+});
+
 describe('postForm', () => {
   const mockCreate = vi.fn();
   const mockStore = vi.fn();

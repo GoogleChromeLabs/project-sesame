@@ -136,6 +136,18 @@ describe('SesameIdP', () => {
   });
 
   describe('signIn', () => {
+    it.each(['AbortError', 'NotAllowedError'])(
+      'preserves a %s from the credential picker',
+      async name => {
+        const idp = new SesameIdP(['https://idp.example.com']);
+        vi.mocked($).mockReturnValue({content: 'mock-nonce'} as any);
+        const cancellation = new DOMException('Prompt dismissed.', name);
+        mockGet.mockRejectedValueOnce(cancellation);
+
+        await expect(idp.signIn()).rejects.toBe(cancellation);
+      }
+    );
+
     it('should perform signIn successfully', async () => {
       const idp = new SesameIdP(['https://idp.example.com']);
       idp.idps = [

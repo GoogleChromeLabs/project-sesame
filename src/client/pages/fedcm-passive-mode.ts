@@ -55,8 +55,14 @@ if ('IdentityCredential' in window) {
     await idp.initialize();
     await idp.signIn({mode: 'passive', mediation: 'required'});
     await redirect('/home');
-  } catch (e: any) {
-    console.error(e);
-    toast(e.message);
+  } catch (error) {
+    console.error(error);
+    // Closing the automatic prompt is an expected user action.
+    if (
+      !(error instanceof Error) ||
+      (error.name !== 'AbortError' && error.name !== 'NotAllowedError')
+    ) {
+      toast(error instanceof Error ? error.message : 'Sign-in failed.');
+    }
   }
 }

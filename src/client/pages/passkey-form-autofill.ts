@@ -65,8 +65,8 @@ async function initAutofill() {
       }
     } catch (error: any) {
       console.error(error);
-      // `NotAllowedError` indicates a user cancellation.
-      if (error.name !== 'NotAllowedError') {
+      // A dismissed or aborted conditional prompt is expected.
+      if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') {
         toast(error.message);
       }
     }
