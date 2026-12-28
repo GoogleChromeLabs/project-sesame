@@ -213,6 +213,32 @@ export function toast(text: string): void {
   $('#snackbar').open = true;
 }
 
+/** HTTP error with the message and fields expected by existing API callers. */
+class ApiError extends Error {
+  readonly error: string;
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.error = message;
+    this.status = status;
+  }
+}
+
+/** Converts a JSON error response into an Error with a usable message. */
+function apiError(body: unknown, status: number): ApiError {
+  const response =
+    body !== null && typeof body === 'object'
+      ? (body as {error?: unknown; message?: unknown})
+      : {};
+  const message =
+    (typeof response.error === 'string' && response.error) ||
+    (typeof response.message === 'string' && response.message) ||
+    `Request failed (${status}).`;
+  return new ApiError(message, status);
+}
+
 /**
  * Sends a GET request with query. Throws when the response is not 200.
  * @param path The endpoint path.
@@ -248,9 +274,7 @@ export async function get(
     return res.json();
   } else {
     // Server authentication failed
-    const result = await res.json();
-    result.status = res.status;
-    throw result;
+    throw apiError(await res.json(), res.status);
   }
 }
 
@@ -285,9 +309,7 @@ export async function post(
     return res.json();
   } else {
     // Server authentication failed
-    const result = await res.json();
-    result.status = res.status;
-    throw result;
+    throw apiError(await res.json(), res.status);
   }
 }
 
